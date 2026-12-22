@@ -3,6 +3,21 @@
 Dark-themed, Shockbyte-style control panel for local Minecraft servers on Windows.
 One window instead of a pile of command prompts.
 
+![CraftDeck — console, server running](docs/screenshots/console-running.png)
+
+## Screenshots
+
+| | |
+|---|---|
+| **Console (running)** — live colored log, uptime, CPU/RAM, command box | **Update available** — amber badge + one-click update |
+| ![Console running](docs/screenshots/console-running.png) | ![Update badge](docs/screenshots/update-badge.png) |
+| **Files** — browse and edit configs in place | **Properties** — server.properties editor |
+| ![Files](docs/screenshots/files.png) | ![Properties](docs/screenshots/properties.png) |
+| **Players** — ops/whitelist/bans + action buttons | **Backups** — one-click world zips |
+| ![Players](docs/screenshots/players.png) | ![Backups](docs/screenshots/backups.png) |
+| **Settings** — server info, FTB modpack updater | **Console (stopped)** — clean idle state |
+| ![Settings](docs/screenshots/settings.png) | ![Console stopped](docs/screenshots/console-stopped.png) |
+
 ## Run
 
 Double-click `start.bat` (or `python app.py`).
