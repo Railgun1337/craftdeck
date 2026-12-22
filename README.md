@@ -1,0 +1,53 @@
+# CraftDeck
+
+Dark-themed, Shockbyte-style control panel for local Minecraft servers on Windows.
+One window instead of a pile of command prompts.
+
+## Run
+
+Double-click `start.bat` (or `python app.py`).
+
+Requires: Python 3.12, `customtkinter`, `psutil` (already installed on this machine).
+
+## Features
+
+- **Multi-instance sidebar** — each server has a status dot; add any server folder,
+  or use **Discover servers** to auto-find them on all drives. First launch auto-adds
+  what it finds (e.g. `G:\FTB Evolution 2`).
+- **Start / Stop / Restart / Kill** — Stop sends the graceful `stop` command over stdin;
+  Kill force-terminates the process tree.
+- **Live status header** — status badge, uptime, CPU % and RAM usage of the server process.
+- **Console** — colored live log (warnings amber, errors red) with a command box
+  (Enter to send) for running servers.
+- **Files** — browse the server folder and edit text files in place (configs, banned lists…).
+- **Properties** — friendly `server.properties` editor (save, then restart to apply).
+- **Players** — shows ops / whitelist / ban list / known players; Op, Deop, Whitelist ±,
+  Kick, Ban, Pardon run as console commands against the running server.
+- **Backups** — one-click zip of `world/` into `craftdeck-backups/` with progress;
+  list and delete backups.
+- **Settings** — server info, auto-restart-after-crash switch, remove instance, and a
+  **Modpack Updater** for FTB packs (queries the FTB API, runs `serverinstall_*.exe`
+  with `-auto` and streams the output).
+- **Seamless modpack updates** — CraftDeck checks the FTB API on launch and every 3 hours.
+  When a new release exists, an amber `⬆ Update X available` chip appears in the header
+  (and on the instance card). One click runs the whole flow:
+  1. Stops the server gracefully and waits for the world to save (if it was running)
+  2. Zips `world/` into `craftdeck-backups/` and saves the old `.manifest.json`
+  3. Runs the FTB installer to the new version
+  4. Removes the installer-appended `-Xmx<recommended>M` line from `user_jvm_args.txt`
+  5. Re-detects the instance and restarts the server if it was running
+
+  There is also an **Auto-update modpack** switch (Settings → Instance): when enabled,
+  a detected update is applied automatically as soon as the server is stopped.
+  Rollback = re-run the installer with the old versionId (see saved `manifest-*.json`).
+
+## Notes
+
+- Each instance stores `path`, `min_ram` / `max_ram` (GB) in `instances.json`. RAM is
+  passed on the java command line (`-Xms`/`-Xmx`) *after* `user_jvm_args.txt`, so it wins
+  over anything in that file — the file itself is never modified.
+- Servers with a bundled `jre/` (FTB installs) use that Java; plain jar servers use
+  `java` from PATH.
+- `run.bat` scripts with `pause` are avoided: CraftDeck launches `java` directly from
+  `user_jvm_args.txt` + NeoForge/Forge `win_args.txt`, or `java -jar server.jar nogui`.
+- Closing the window with servers running asks whether to stop them all first.
