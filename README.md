@@ -22,7 +22,7 @@ One window instead of a pile of command prompts.
 
 Double-click `start.bat` (or `python app.py`).
 
-Requires: Python 3.12, `customtkinter`, `psutil` (already installed on this machine).
+Requires: Python 3.12, `customtkinter`, `psutil`, `pystray` (already installed on this machine).
 
 ## Features
 
@@ -32,6 +32,10 @@ Requires: Python 3.12, `customtkinter`, `psutil` (already installed on this mach
 - **Start / Stop / Restart / Kill** — Stop sends the graceful `stop` command over stdin;
   Kill force-terminates the process tree.
 - **Live status header** — status badge, uptime, CPU % and RAM usage of the server process.
+- **System tray** — closing the window doesn't quit: CraftDeck hides to the system tray
+  (a notification appears the first time). Double-click the tray icon to reopen, right-click
+  for **Open CraftDeck** / **Quit CraftDeck**; the tray tooltip shows how many servers are
+  running. Quitting from the tray asks before stopping running servers.
 - **Console** — colored live log (warnings amber, errors red) with a command box
   (Enter to send) for running servers.
 - **Files** — browse the server folder and edit text files in place (configs, banned lists…).
@@ -66,4 +70,6 @@ Requires: Python 3.12, `customtkinter`, `psutil` (already installed on this mach
   `java` from PATH.
 - `run.bat` scripts with `pause` are avoided: CraftDeck launches `java` directly from
   `user_jvm_args.txt` + NeoForge/Forge `win_args.txt`, or `java -jar server.jar nogui`.
-- Closing the window with servers running asks whether to stop them all first.
+- Closing the window hides CraftDeck to the system tray — servers keep running. Use the
+  tray icon's right-click **Quit CraftDeck** to actually exit (asks before stopping any
+  running servers first).

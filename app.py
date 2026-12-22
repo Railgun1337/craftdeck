@@ -135,7 +135,11 @@ class App(ctk.CTk):
 
         self._build_sidebar()
         self._build_main()
-        self.protocol("WM_DELETE_WINDOW", self._on_close)
+        self.tray = None
+        self._tray_notified = False
+        self._setup_tray()
+        self.protocol("WM_DELETE_WINDOW",
+                      self._hide_to_tray if self.tray else self._on_close)
 
         loaded = self._load_config()
         if loaded:
@@ -147,11 +151,70 @@ class App(ctk.CTk):
             self._first_run_discover()
 
         self._show_selection()
+        self._update_tray_title()
 
         self.after(80, self._drain_events)
         self.after(1000, self._tick)
         self.after(1500, self._check_all_updates)
         self.after(3 * 3600 * 1000, self._periodic_update_check)
+
+    # -------------------------------------------------------------------- tray
+
+    def _setup_tray(self):
+        try:
+            import pystray
+            from PIL import Image
+        except ImportError:
+            return
+        try:
+            image = Image.open(os.path.join(APP_DIR, "assets", "craftdeck.png"))
+        except OSError:
+            return
+        menu = pystray.Menu(
+            pystray.MenuItem("Open CraftDeck", lambda _i, _it: self.q.put({"kind": "tray_open"}), default=True),
+            pystray.MenuItem("Quit CraftDeck", lambda _i, _it: self.q.put({"kind": "tray_quit"})),
+        )
+        self.tray = pystray.Icon("craftdeck", image, "CraftDeck — Minecraft Server Panel", menu)
+        try:
+            self.tray.run_detached()
+        except Exception:  # noqa: BLE001 — older pystray: run in a daemon thread
+            threading.Thread(target=self.tray.run, daemon=True).start()
+
+    def _update_tray_title(self):
+        if not self.tray:
+            return
+        n = sum(1 for m in self.managers.values() if m.is_active())
+        title = (f"CraftDeck — {n} server{'s' if n != 1 else ''} running"
+                 if n else "CraftDeck — Minecraft Server Panel")
+        try:
+            self.tray.title = title
+        except Exception:  # noqa: BLE001 — cosmetic only
+            pass
+
+    def _hide_to_tray(self):
+        if not self.tray:
+            self._on_close()
+            return
+        self.withdraw()
+        if not self._tray_notified:
+            self._tray_notified = True
+            try:
+                self.tray.notify("CraftDeck is still running in the system tray.\n"
+                                 "Double-click the tray icon to reopen.", "CraftDeck")
+            except Exception:  # noqa: BLE001 — cosmetic only
+                pass
+
+    def _show_from_tray(self):
+        try:
+            self.deiconify()
+            self.lift()
+            self.focus_force()
+        except tk.TclError:
+            pass
+
+    def _quit_from_tray(self):
+        self._show_from_tray()
+        self._on_close()
 
     # ------------------------------------------------------------------ layout
 
@@ -1468,6 +1531,11 @@ class App(ctk.CTk):
                 self._refresh_header()
             if ev.get("status") == sv.STOPPED and iid in self.update_available:
                 self._maybe_auto_update(iid)
+            self._update_tray_title()
+        elif kind == "tray_open":
+            self._show_from_tray()
+        elif kind == "tray_quit":
+            self._quit_from_tray()
         elif kind == "players":
             if iid == self.current:
                 self._players_refresh()
@@ -1643,6 +1711,11 @@ class App(ctk.CTk):
                     m.kill()
             time.sleep(0.4)
         self._save_config()
+        if self.tray:
+            try:
+                self.tray.stop()
+            except Exception:  # noqa: BLE001
+                pass
         self.destroy()
 
 
