@@ -518,7 +518,12 @@ def list_backups(folder):
 
 def fetch_latest_ftb_version(pack_id):
     url = f"{FTB_API}/{int(pack_id)}"
-    with urllib.request.urlopen(url, timeout=25) as r:
+    # The FTB API rejects the default "Python-urllib" User-Agent with 401/403.
+    req = urllib.request.Request(url, headers={
+        "User-Agent": "CraftDeck/1.0 (+https://github.com/Railgun1337/craftdeck)",
+        "Accept": "application/json",
+    })
+    with urllib.request.urlopen(req, timeout=25) as r:
         data = json.load(r)
     versions = data.get("versions") or []
     releases = [v for v in versions if v.get("type") == "release"] or versions
