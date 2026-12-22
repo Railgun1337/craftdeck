@@ -36,8 +36,9 @@ Requires: Python 3.12, `customtkinter`, `psutil` (already installed on this mach
   (Enter to send) for running servers.
 - **Files** — browse the server folder and edit text files in place (configs, banned lists…).
 - **Properties** — friendly `server.properties` editor (save, then restart to apply).
-- **Players** — shows ops / whitelist / ban list / known players; Op, Deop, Whitelist ±,
-  Kick, Ban, Pardon run as console commands against the running server.
+- **Players** — live **Online Now** list (polls the server's `list` command every 5 s while
+  running, hidden from the console), plus ops / whitelist / ban list / known players;
+  Op, Deop, Whitelist ±, Kick, Ban, Pardon run as console commands against the running server.
 - **Backups** — one-click zip of `world/` into `craftdeck-backups/` with progress;
   list and delete backups.
 - **Settings** — server info, auto-restart-after-crash switch, remove instance, and a

@@ -122,6 +122,7 @@ class App(ctk.CTk):
         self.update_iid = None
         self.update_available = {}
         self.auto_update_attempted = set()
+        self._last_player_poll = 0.0
         self.files_rel = ""
         self.editor_file = None
         self.editor_enc = "utf-8"
@@ -635,14 +636,26 @@ class App(ctk.CTk):
         cards.grid(row=2, column=0, sticky="nsew", padx=2, pady=(0, 2))
         cards.grid_columnconfigure(0, weight=1)
         cards.grid_columnconfigure(1, weight=1)
-        cards.grid_rowconfigure(0, weight=1)
         cards.grid_rowconfigure(1, weight=1)
+        cards.grid_rowconfigure(2, weight=1)
         self.player_cards = {}
-        specs = [("ops", "Operators", 0, 0), ("whitelist", "Whitelist", 0, 1),
-                 ("banned", "Banned", 1, 0), ("known", "Known players", 1, 1)]
+
+        # live online-players card (fed by polling the server's `list` command)
+        online_card = ctk.CTkFrame(cards, fg_color=COL["bg"], corner_radius=10)
+        online_card.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 8))
+        online_card.grid_columnconfigure(0, weight=1)
+        ctk.CTkLabel(online_card, text="ONLINE NOW", font=self.f_section, text_color=COL["dim"]).grid(
+            row=0, column=0, sticky="w", padx=12, pady=(8, 0))
+        online_body = ctk.CTkLabel(online_card, text="Server is offline", font=self.f_bold,
+                                   text_color=COL["dim"], justify="left", anchor="w", wraplength=780)
+        online_body.grid(row=1, column=0, sticky="w", padx=12, pady=(2, 10))
+        self.player_cards["online"] = online_body
+
+        specs = [("ops", "Operators", 1, 0), ("whitelist", "Whitelist", 1, 1),
+                 ("banned", "Banned", 2, 0), ("known", "Known players", 2, 1)]
         for key, title, r, c in specs:
             card = ctk.CTkFrame(cards, fg_color=COL["bg"], corner_radius=10)
-            card.grid(row=r, column=c, sticky="nsew", padx=(0 if c == 0 else 8, 0), pady=(0 if r == 0 else 8, 0))
+            card.grid(row=r, column=c, sticky="nsew", padx=(0 if c == 0 else 8, 0), pady=(0 if r == 1 else 8, 0))
             card.grid_columnconfigure(0, weight=1)
             card.grid_rowconfigure(1, weight=1)
             ctk.CTkLabel(card, text=title.upper(), font=self.f_section, text_color=COL["dim"]).grid(
@@ -682,8 +695,21 @@ class App(ctk.CTk):
         self.player_cards["banned"].configure(text=fmt(banned))
         self.player_cards["known"].configure(text=", ".join(shown) if shown else "—")
         m = self.managers.get(iid)
+        if m and m.status == sv.RUNNING:
+            names = list(m.online_players)
+            cap = m.max_players or 20
+            if names:
+                self.player_cards["online"].configure(
+                    text=f"{len(names)} / {cap} online  —  " + ", ".join(names), text_color=COL["accent"])
+            else:
+                self.player_cards["online"].configure(
+                    text=f"0 / {cap} online  —  nobody is connected right now", text_color=COL["text"])
+        elif m and m.status in (sv.STARTING, sv.STOPPING):
+            self.player_cards["online"].configure(text="Server is starting…", text_color=COL["dim"])
+        else:
+            self.player_cards["online"].configure(text="Server is offline", text_color=COL["dim"])
         if m and m.status in (sv.RUNNING, sv.STARTING):
-            self.players_hint.configure(text="Actions run as server console commands", text_color=COL["dim"])
+            self.players_hint.configure(text="Live list refreshes every 5s while running", text_color=COL["dim"])
         else:
             self.players_hint.configure(text="Start the server to run Op / Kick / Ban actions", text_color=COL["amber"])
 
@@ -1407,6 +1433,12 @@ class App(ctk.CTk):
 
     def _tick(self):
         self._tick_stats()
+        now = time.time()
+        if now - self._last_player_poll >= 5:
+            self._last_player_poll = now
+            for iid, m in self.managers.items():
+                if m.status == sv.RUNNING:
+                    m.poll_players()
         self.after(1000, self._tick)
 
     # ------------------------------------------------------------- event loop
@@ -1436,6 +1468,9 @@ class App(ctk.CTk):
                 self._refresh_header()
             if ev.get("status") == sv.STOPPED and iid in self.update_available:
                 self._maybe_auto_update(iid)
+        elif kind == "players":
+            if iid == self.current:
+                self._players_refresh()
         elif kind == "backup_progress":
             if self.backup_running:
                 pct = int(100 * ev["done"] / max(1, ev["total"]))

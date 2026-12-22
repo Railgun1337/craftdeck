@@ -23,6 +23,7 @@ ACTIVE_STATES = (STARTING, RUNNING, STOPPING)
 
 DONE_RE = re.compile(r"Done \([^)]+\)! For help")
 ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+LIST_RE = re.compile(r"There are (\d+) of a max(?: of (\d+))? players online:?\s*(.*)")
 
 FTB_API = "https://api.feed-the-beast.com/v1/modpacks/modpack"
 BACKUP_DIR_NAME = "craftdeck-backups"
@@ -278,6 +279,10 @@ class ServerManager:
         self.exit_code = None
         self._stop_requested = False
         self._restart_requested = False
+        self.online_players = []
+        self.max_players = 0
+        self._list_poll_pending = False
+        self._stat_procs = {}  # pid -> psutil.Process (cached so cpu_percent deltas work)
 
     def emit(self, kind, **payload):
         payload.update(iid=self.iid, kind=kind)
@@ -328,6 +333,14 @@ class ServerManager:
                 text = ANSI_RE.sub("", raw.decode("utf-8", "replace").rstrip("\r\n"))
                 if not text:
                     continue
+                m = LIST_RE.search(text)
+                if m:
+                    self.max_players = int(m.group(2) or 0)
+                    self.online_players = [n.strip() for n in m.group(3).split(",") if n.strip()]
+                    self.emit("players", online=list(self.online_players), max=self.max_players)
+                    if self._list_poll_pending:
+                        self._list_poll_pending = False
+                        continue  # hide poll responses from the console
                 if self.status == STARTING and not self._stop_requested and DONE_RE.search(text):
                     self.set_status(RUNNING)
                 self.emit("line", text=text)
@@ -341,6 +354,10 @@ class ServerManager:
             rc = proc.wait()
             self.exit_code = rc
             self.proc = None
+            self.online_players = []
+            self._list_poll_pending = False
+            self._stat_procs.clear()
+            self.emit("players", online=[], max=self.max_players)
             intentional = self._stop_requested or self.status == STOPPING
             self.emit("line", text=f"--- Server process exited (code {rc}) ---", tag="sys")
             if not intentional and rc != 0:
@@ -407,25 +424,49 @@ class ServerManager:
         self.emit("line", text="> " + text, tag="cmd")
         return True
 
+    def poll_players(self):
+        """Ask the running server for its player list (response parsed in _pump, hidden from console)."""
+        if self.status != RUNNING or not self.is_active():
+            return False
+        self._list_poll_pending = True
+        return self._write(b"list\n")
+
     def stats(self):
-        """CPU % of whole machine and RAM in MB for the running process tree."""
+        """CPU % of whole machine and RAM in MB for the running process tree.
+
+        psutil cpu_percent(interval=None) measures the delta since the previous call on the
+        SAME Process object, so objects are cached per pid between ticks.
+        """
         if not self.proc:
             return None
         try:
             root = psutil.Process(self.proc.pid)
-            procs = [root] + root.children(recursive=True)
-            cpu = 0.0
-            mem = 0
-            for p in procs:
-                try:
-                    cpu += p.cpu_percent(interval=None)
-                    mem += p.memory_info().rss
-                except (psutil.Error, OSError):
-                    pass
-            cores = psutil.cpu_count() or 1
-            return {"cpu_pct": min(100.0, cpu / cores), "mem_mb": mem // (1024 * 1024)}
+            live = {root.pid: root}
+            if root.status() != psutil.STATUS_ZOMBIE:
+                for c in root.children(recursive=True):
+                    live[c.pid] = c
         except (psutil.Error, OSError):
             return None
+        for pid in list(self._stat_procs):
+            if pid not in live:
+                del self._stat_procs[pid]
+        cpu = 0.0
+        mem = 0
+        for pid, fresh in live.items():
+            p = self._stat_procs.get(pid)
+            if p is None:
+                self._stat_procs[pid] = p = fresh
+                try:
+                    p.cpu_percent(interval=None)  # prime the counter; first sample is 0
+                except (psutil.Error, OSError):
+                    continue
+            try:
+                cpu += p.cpu_percent(interval=None)
+                mem += p.memory_info().rss
+            except (psutil.Error, OSError):
+                pass
+        cores = psutil.cpu_count() or 1
+        return {"cpu_pct": min(100.0, cpu / cores), "mem_mb": mem // (1024 * 1024)}
 
 
 def create_world_backup(folder, progress_cb=None):
